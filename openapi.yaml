@@ -1,0 +1,594 @@
+openapi: 3.0.3
+info:
+  title: Benefit Illustration API
+  version: 1.0.0
+  description: |
+    API for managing benefit illustration policies, authentication, and calculation workflows.
+servers:
+  - url: http://localhost:3000
+    description: Local development
+tags:
+  - name: Auth
+    description: User registration and session management
+  - name: Policies
+    description: Policy catalog endpoints
+  - name: Calculations
+    description: Run single or batch benefit illustration calculations
+paths:
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new customer account
+      operationId: registerUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              name: Alice Example
+              email: alice@example.com
+              mobile: '+1 (555) 123-4567'
+              dob: 1990-06-15
+              password: Sup3rStr0ng!
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSuccessResponse'
+              example:
+                token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+                user:
+                  id: 4d7a5ee6-fb77-42b1-8b39-cd8498a2a0fd
+                  mobile_masked: '+1 (555) XXX-4567'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          description: Email already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: Email is already registered.
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Authenticate and obtain a JWT
+      operationId: loginUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: alice@example.com
+              password: Sup3rStr0ng!
+      responses:
+        '200':
+          description: Login succeeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSuccessResponse'
+              example:
+                token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+                user:
+                  id: 4d7a5ee6-fb77-42b1-8b39-cd8498a2a0fd
+                  mobile_masked: '+1 (555) XXX-4567'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: Invalid email or password.
+  /api/profile:
+    get:
+      tags: [Auth]
+      summary: Retrieve the authenticated user's profile
+      operationId: getProfile
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+              example:
+                id: 4d7a5ee6-fb77-42b1-8b39-cd8498a2a0fd
+                name: Alice Example
+                email: alice@example.com
+                mobile_masked: ********4567
+                dob: 1990-06-15T00:00:00.000Z
+                createdAt: '2025-11-07T00:00:00.000Z'
+                updatedAt: '2025-11-07T00:00:00.000Z'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: Unauthorized
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: User not found.
+  /api/policies:
+    get:
+      tags: [Policies]
+      summary: List available policies with rider summaries
+      operationId: listPolicies
+      responses:
+        '200':
+          description: Policy catalog
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PolicyListItem'
+              example:
+                - id: 36de3248-5db9-4030-9319-d0fcb458091b
+                  name: Benefit Illustration Comprehensive
+                  type: investment
+                  age_range:
+                    min: 18
+                    max: 60
+                  allowed_terms:
+                    min: 10
+                    max: 30
+                  premium_options:
+                    min: 1200
+                  riders:
+                    - id: 12d2b5e1-1107-4cdb-92e3-92e3c286fcc5
+                      name: Critical Illness Rider
+                      description: Provides additional coverage for specified critical illnesses.
+        '500':
+          $ref: '#/components/responses/UnexpectedError'
+  /api/policies/{id}:
+    get:
+      tags: [Policies]
+      summary: Retrieve a single policy with metadata
+      operationId: getPolicyById
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Policy identifier
+      responses:
+        '200':
+          description: Policy detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyDetail'
+              example:
+                id: 36de3248-5db9-4030-9319-d0fcb458091b
+                name: Benefit Illustration Comprehensive
+                type: investment
+                age_range:
+                  min: 18
+                  max: 60
+                allowed_terms:
+                  min: 10
+                  max: 30
+                premium_options:
+                  min: 1200
+                riders:
+                  - id: 12d2b5e1-1107-4cdb-92e3-92e3c286fcc5
+                    name: Critical Illness Rider
+                    description: Provides additional coverage for specified critical illnesses.
+                createdAt: '2025-11-07T00:00:00.000Z'
+                updatedAt: '2025-11-07T00:00:00.000Z'
+        '404':
+          description: Policy not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: Policy not found.
+  /api/calculate:
+    post:
+      tags: [Calculations]
+      summary: Calculate a benefit illustration for an individual
+      operationId: calculateIllustration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalculationRequest'
+            example:
+              policyId: 36de3248-5db9-4030-9319-d0fcb458091b
+              name: Alice Example
+              mobile: '+1 (555) 123-4567'
+              dob: 1990-06-15
+              term: 20
+              premium: 1500
+              premiumMode: annual
+              riders:
+                - riderId: 12d2b5e1-1107-4cdb-92e3-92e3c286fcc5
+                  selected: true
+      responses:
+        '200':
+          description: Calculation succeeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculationResponse'
+              example:
+                summary:
+                  policyName: Benefit Illustration Comprehensive
+                  term: 20
+                  age: 35
+                  totalPremiums: 30000
+                illustration:
+                  - year: 1
+                    premiumPaid: 1500
+                    cumulativePremium: 1500
+                    charges: 45
+                    fundValue: 1520
+                    projectedBenefit: 76
+                totals:
+                  maturityValue: 48750
+                  totalPremiumPaid: 30000
+                  totalBenefit: 12000
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          description: Policy or user not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: Policy not found.
+        '500':
+          $ref: '#/components/responses/UnexpectedError'
+  /api/calculate/batch:
+    post:
+      tags: [Calculations]
+      summary: Submit a batch calculation job for offline processing
+      operationId: createBatchCalculationJob
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchCalculationRequest'
+            example:
+              source: s3://benefit-illustrations/uploads/2025-11-07/calc-input.csv
+              delimiter: ','
+              metadata:
+                submittedBy: 4d7a5ee6-fb77-42b1-8b39-cd8498a2a0fd
+                schemaVersion: v1
+              notify:
+                email: ops@example.com
+      responses:
+        '202':
+          description: Batch job accepted for processing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchCalculationResponse'
+              example:
+                jobId: d9a8d4e2-1b5c-4f0b-92c4-5f1dfc93c1ab
+                statusUrl: https://api.example.com/api/jobs/d9a8d4e2-1b5c-4f0b-92c4-5f1dfc93c1ab
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: Authentication required.
+        '429':
+          description: Queue backlog too high to accept new work
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: Batch submission capacity exceeded. Try again later.
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [name, email, mobile, dob, password]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        email:
+          type: string
+          format: email
+        mobile:
+          type: string
+          description: Normalized E.164 preferred but flexible for regional formats
+        dob:
+          type: string
+          format: date
+        password:
+          type: string
+          format: password
+          minLength: 8
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+    MaskedUser:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        mobile_masked:
+          type: string
+    AuthSuccessResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          description: JWT token to authorize subsequent requests
+        user:
+          $ref: '#/components/schemas/MaskedUser'
+    ProfileResponse:
+      allOf:
+        - $ref: '#/components/schemas/MaskedUser'
+        - type: object
+          properties:
+            name:
+              type: string
+            email:
+              type: string
+              format: email
+            dob:
+              type: string
+              format: date-time
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+    RiderSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+    PolicyListItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        type:
+          type: string
+          description: Policy category, e.g. protection or investment
+        age_range:
+          type: object
+          properties:
+            min:
+              type: integer
+            max:
+              type: integer
+        allowed_terms:
+          type: object
+          properties:
+            min:
+              type: integer
+            max:
+              type: integer
+        premium_options:
+          type: object
+          properties:
+            min:
+              type: number
+        riders:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiderSummary'
+    PolicyDetail:
+      allOf:
+        - $ref: '#/components/schemas/PolicyListItem'
+        - type: object
+          properties:
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+    RiderSelection:
+      type: object
+      required: [riderId, selected]
+      properties:
+        riderId:
+          type: string
+          format: uuid
+        selected:
+          type: boolean
+    CalculationRequest:
+      type: object
+      required: [policyId, term, premium, premiumMode]
+      properties:
+        userId:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+        mobile:
+          type: string
+        dob:
+          type: string
+          format: date
+        policyId:
+          type: string
+          format: uuid
+        term:
+          type: integer
+        premium:
+          type: number
+        premiumMode:
+          type: string
+          enum: [annual, monthly]
+        riders:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiderSelection'
+        asOnDate:
+          type: string
+          format: date
+          nullable: true
+    CalculationRow:
+      type: object
+      properties:
+        year:
+          type: integer
+        premiumPaid:
+          type: number
+        cumulativePremium:
+          type: number
+        charges:
+          type: number
+        fundValue:
+          type: number
+        projectedBenefit:
+          type: number
+    CalculationSummary:
+      type: object
+      properties:
+        policyName:
+          type: string
+        term:
+          type: integer
+        age:
+          type: integer
+        totalPremiums:
+          type: number
+    CalculationTotals:
+      type: object
+      properties:
+        maturityValue:
+          type: number
+        totalPremiumPaid:
+          type: number
+        totalBenefit:
+          type: number
+    CalculationResponse:
+      type: object
+      properties:
+        summary:
+          $ref: '#/components/schemas/CalculationSummary'
+        illustration:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalculationRow'
+        totals:
+          $ref: '#/components/schemas/CalculationTotals'
+    BatchCalculationRequest:
+      type: object
+      required: [source]
+      properties:
+        source:
+          type: string
+          description: S3 URL or CSV pointer accessible to the worker fleet
+        delimiter:
+          type: string
+          default: ','
+        metadata:
+          type: object
+          additionalProperties: true
+        notify:
+          type: object
+          properties:
+            email:
+              type: string
+              format: email
+            webhook:
+              type: string
+              format: uri
+    BatchCalculationResponse:
+      type: object
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        statusUrl:
+          type: string
+          format: uri
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        code:
+          type: string
+          nullable: true
+        details:
+          type: array
+          items:
+            type: string
+          nullable: true
+  responses:
+    ValidationError:
+      description: The request payload did not pass validation rules
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: Validation failed
+            details:
+              - "\"email\" must be a valid email"
+    UnexpectedError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: Internal server error
