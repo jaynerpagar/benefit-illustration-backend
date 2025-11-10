@@ -1,15 +1,30 @@
 import dotenv from 'dotenv';
 import { Sequelize } from 'sequelize';
 import logger from '../../utils/logger.js';
+import config from './default.js';
 
 dotenv.config();
 
-const { DATABASE_URL } = process.env;
+const { database: databaseConfig } = config;
 const isTest = process.env.NODE_ENV === 'test';
 
 const defineOptions = {
   underscored: false,
   freezeTableName: false
+};
+
+const buildConnectionString = () => {
+  if (databaseConfig.url) {
+    return databaseConfig.url;
+  }
+
+  const user = encodeURIComponent(databaseConfig.user || 'root');
+  const passwordSegment = databaseConfig.password ? `:${encodeURIComponent(databaseConfig.password)}` : '';
+  const host = databaseConfig.host || '127.0.0.1';
+  const port = databaseConfig.port || 3306;
+  const name = databaseConfig.name || 'benefit_illustration';
+
+  return `mysql://${user}${passwordSegment}@${host}:${port}/${name}`;
 };
 
 let sequelizeInstance;
@@ -21,11 +36,13 @@ if (isTest) {
     define: defineOptions
   });
 } else {
-  if (!DATABASE_URL) {
-    logger.warn('DATABASE_URL is not set. Falling back to local development connection.');
-  }
+  const connectionString = buildConnectionString();
 
-  const connectionString = DATABASE_URL || 'mysql://root:password@localhost:3306/benefit_illustration';
+  if (!databaseConfig.url) {
+    logger.warn(
+      `DATABASE_URL is not set. Using derived connection for ${databaseConfig.host || '127.0.0.1'}:${databaseConfig.port || 3306}/${databaseConfig.name || 'benefit_illustration'}`
+    );
+  }
 
   sequelizeInstance = new Sequelize(connectionString, {
     dialect: 'mysql',
